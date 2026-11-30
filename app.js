@@ -44,9 +44,9 @@
 
   // ---------- aparência ----------
   // peças "lisas" (cor fosca, relevo suave) ou "gelatina" (brilho e carinha); fundo "ceu" ou "noite"
-  const look = Object.assign({ pieces: "liso", bg: "ceu" }, load("quadra-look", {}));
+  const look = Object.assign({ pieces: "liso", bg: "noite" }, load("quadra-look", {}));
   if (!["liso", "gelatina"].includes(look.pieces)) look.pieces = "liso";
-  if (!["ceu", "noite"].includes(look.bg)) look.bg = "ceu";
+  if (!["ceu", "noite"].includes(look.bg)) look.bg = "noite";
 
   // ---------- estado ----------
   let game = null, paused = true, best = load("jelly-best", 0), recordBeaten = false, shownScore = 0;

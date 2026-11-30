@@ -5,10 +5,10 @@ Jogo de peças de gelatina que caem, **amassam, tombam e se encaixam** com físi
 **Jogar:** https://hdbjogo.github.io/quadrajelly/
 
 - Você controla a peça enquanto ela cai: **arraste** para os lados, **toque** para girar, **deslize para baixo** para soltar (ou use os botões). O movimento é suave, mas a peça sempre para numa coluna do grid
-- Quando a peça encosta em algo, a física assume: ela amassa, balança e tomba; depois de pousada, se esforça cada vez mais para se endireitar e encaixar no grid (e vai ficando mais firme)
+- Quando a peça encosta em algo, a física assume: ela amassa, balança e tomba; depois de parada, se estiver encostada em outra peça, vai se endireitando e deslizando devagar até encaixar no grid, com esforço que cresce com o tempo (peça sozinha fica onde parou, mesmo torta)
 - Faixa horizontal 93% cheia → os blocos dela estouram; o que sobra das peças se parte e desaba
 - Várias linhas de uma vez valem mais (100 / 300 / 500 / 800 × nível); a cada 8 linhas sobe o nível e as peças caem mais rápido
-- Aparência no menu: peças **lisas** (foscas, com relevo suave) ou **gelatina fofa** (brilhantes, com carinhas); fundo **céu** ou **noite**
+- Aparência no menu: peças **lisas** (foscas, com relevo suave) ou **gelatina fofa** (brilhantes, com carinhas); fundo **noite** ou **céu**
 - Gelatinas fofas com as cores das gemas e carinhas que piscam, olham para a peça que cai, se assustam no impacto, ficam felizes quando uma linha some e contrariadas quando estão espremidas
 - Sons sintetizados, vibração (Android), recorde salvo no aparelho
 

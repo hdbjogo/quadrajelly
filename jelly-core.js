@@ -22,19 +22,21 @@
     stiffness: 0.16,    // quão rápido a gelatina volta ao formato (por passo)
     activeStiffness: 0.3,
     iterations: 3,
-    friction: 0.3,
-    floorFriction: 0.45,
+    friction: 0.12,     // baixo: a gelatina escorrega bastante
+    floorFriction: 0.22,
     maxStep: 0.3,       // velocidade máxima por passo (evita atravessar)
     fall: 1.7,          // queda da peça controlada (blocos/s), sobe com o nível
     drop: 15,
     fullRow: 0.93,      // fração da faixa coberta para a linha estourar
     // depois de pousar, a peça se esforça cada vez mais para se endireitar e encaixar no grid
-    alignDelay: 0.3,    // s antes de começar
-    alignRamp: 2.5,     // s até a força máxima
-    alignPos: 0.45,     // força máxima puxando para as casas do grid
-    alignRot: 0.7,      // força máxima endireitando (múltiplos de 90°)
-    firmStiffness: 0.3, // fica mais firme conforme se acomoda
-    restSpeed: 0.03,    // só se ajeita quando está quase parada (blocos por passo)
+    alignDelay: 0.8,    // s parada antes de começar (antes disso ela escorrega livre)
+    alignRamp: 2.0,     // s para o esforço crescer uma unidade
+    alignMaxEffort: 1.8,// esforço máximo (entalada, ela continua tentando com mais força)
+    alignRot: 0.006,    // empurrão de giro por unidade de esforço (≈ 25°/s quando nada atrapalha)
+    alignPos: 0.004,    // empurrão lateral por unidade de esforço (≈ 0,3 bloco/s)
+    firmStiffness: 0.24, // fica um pouco mais firme conforme se acomoda
+    settledDamping: 0.95, // peça já pousada é mais viscosa: tombos e giros lentos, sem tranco
+    restSpeed: 0.012,   // só se ajeita quando está quase parada (blocos por passo)
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -119,7 +121,7 @@
   }
 
   // puxa cada ponto para o formato original, girado e posicionado como o corpo está agora
-  function shapeMatch(b, k, forcedAngle, align = 0) {
+  function shapeMatch(b, k, forcedAngle, effort = 0) {
     const p = b.pos, q = b.rest, n = b.n;
     let cx = 0, cy = 0;
     for (let i = 0; i < n; i++) { cx += p[2 * i]; cy += p[2 * i + 1]; }
@@ -133,25 +135,24 @@
       }
       a = Math.atan2(ss, sc);
     }
-    b.angle = a;
-    let gx = cx, gy = cy;
-    if (align > 0) {
-      // endireita: puxa o ângulo para o múltiplo de 90° mais próximo
+    b.angle = a; b.cx = cx; b.cy = cy;
+    let gx = cx;
+    if (effort > 0) {
+      // encaixe: o formato-alvo fica só um pouquinho à frente (girado para o múltiplo de 90° e deslizado
+      // para a coluna certa). Empurrão pequeno = movimento lento; o esforço cresce se ela estiver entalada.
       const snap = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
-      a += (snap - a) * align * P.alignRot;
-      // encaixa: puxa o centro de uma casa para o centro da casa do grid mais próxima
+      const capR = P.alignRot * effort, capP = P.alignPos * effort;
       const cs = Math.cos(snap), sn = Math.sin(snap), ref = b.cellPts[0][4];
-      const rx = cx + cs * q[2 * ref] - sn * q[2 * ref + 1], ry = cy + sn * q[2 * ref] + cs * q[2 * ref + 1];
-      gx += (Math.round(rx - 0.5) + 0.5 - rx) * align * P.alignPos;
-      gy += (Math.round(ry - 0.5) + 0.5 - ry) * align * P.alignPos;
+      const rx = cx + cs * q[2 * ref] - sn * q[2 * ref + 1];
+      a += clamp(snap - a, -capR, capR);
+      gx += clamp(Math.round(rx - 0.5) + 0.5 - rx, -capP, capP);
     }
     const c = Math.cos(a), s = Math.sin(a);
     for (let i = 0; i < n; i++) {
       const qx = q[2 * i], qy = q[2 * i + 1];
       p[2 * i] += (gx + c * qx - s * qy - p[2 * i]) * k;
-      p[2 * i + 1] += (gy + s * qx + c * qy - p[2 * i + 1]) * k;
+      p[2 * i + 1] += (cy + s * qx + c * qy - p[2 * i + 1]) * k;
     }
-    b.cx = cx; b.cy = cy;
   }
 
   function pointInBody(b, x, y) {
@@ -308,6 +309,7 @@
         vy = (vy - vn * ny) * (1 - P.friction) + vn * ny;
         qa[2 * ia] = pa[2 * ia] - vx; qa[2 * ia + 1] = pa[2 * ia + 1] - vy;
         if (act) this.touch = true;
+        A.contactAt = B.contactAt = this.time;
       }
     }
 
@@ -330,9 +332,12 @@
             p[2 * i] += vx; p[2 * i + 1] += vy;
           }
         } else {
+          // assim que pousa, vai ficando viscosa aos poucos (não freia o impacto, só o que vem depois)
+          const settled = b.landedAt >= 0 ? clamp((this.time - b.landedAt - 0.25) / 0.6, 0, 1) : 0;
+          const damp = P.damping + (P.settledDamping - P.damping) * settled;
           for (let i = 0; i < b.n; i++) {
-            const vx = clamp((p[2 * i] - q[2 * i]) * P.damping, -ms, ms);
-            const vy = clamp((p[2 * i + 1] - q[2 * i + 1]) * P.damping + g, -ms, ms);
+            const vx = clamp((p[2 * i] - q[2 * i]) * damp, -ms, ms);
+            const vy = clamp((p[2 * i + 1] - q[2 * i + 1]) * damp + g, -ms, ms);
             q[2 * i] = p[2 * i]; q[2 * i + 1] = p[2 * i + 1];
             p[2 * i] += vx; p[2 * i + 1] += vy;
           }
@@ -344,8 +349,8 @@
         for (const b of bs) {
           if (b === this.active) shapeMatch(b, P.activeStiffness, b.ctrlAngle);
           else {
-            const w = b.settle || 0;
-            shapeMatch(b, P.stiffness + (P.firmStiffness - P.stiffness) * w, undefined, w);
+            const e = b.settle || 0;
+            shapeMatch(b, P.stiffness + (P.firmStiffness - P.stiffness) * Math.min(1, e), undefined, e);
           }
           this.walls(b);
           updateAabb(b);
@@ -361,14 +366,19 @@
         }
       }
       if (this.active && this.touch) this.land();
-      // quanto tempo cada peça está pousada e quase parada → força de encaixe (0..1)
+      // encaixe gradual: peça pousada e parada vai girando/deslizando devagar até ficar reta e na coluna certa
       for (const b of bs) {
         if (b === this.active || b.landedAt < 0) continue;
         const v = b.lastCx === undefined ? 0 : Math.hypot(b.cx - b.lastCx, b.cy - b.lastCy);
         b.lastCx = b.cx; b.lastCy = b.cy;
-        const target = clamp((this.time - b.landedAt - P.alignDelay) / P.alignRamp, 0, 1);
-        if (v > P.restSpeed) b.settle = Math.max(0, (b.settle || 0) - dt * 2);   // caindo/escorregando: relaxa
-        else b.settle = Math.min(target, (b.settle || 0) + dt / P.alignRamp);
+        b.speed = (b.speed || 0) * 0.92 + v * 0.08;   // velocidade suavizada (evita liga-desliga)
+        // começou a se mexer (desentalou, caiu, levou um empurrão): o esforço relaxa rápido, sem arranco
+        if (b.speed > P.restSpeed) { b.settle = Math.max(0, (b.settle || 0) - dt * 6); if (b.speed > P.restSpeed * 2.5) b.still = 0; continue; }
+        b.still = (b.still || 0) + dt;
+        // só se ajeita quem está encostando em outra peça; sozinha, fica onde parou (mesmo torta)
+        if (b.contactAt === undefined || this.time - b.contactAt > 0.3) { b.settle = Math.max(0, (b.settle || 0) - dt * 2); continue; }
+        if (b.still < P.alignDelay) continue;
+        b.settle = Math.min(P.alignMaxEffort, (b.settle || 0) + dt / P.alignRamp);
       }
       if (this.time >= this.checkAt) { this.checkAt = this.time + 0.2; this.checkRows(); this.checkTop(); }
     }
