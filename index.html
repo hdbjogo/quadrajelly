@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>JellyGems</title>
+<meta name="description" content="Peças de gelatina que caem, amassam e se encaixam. Complete as linhas. Funciona offline.">
+<meta name="theme-color" content="#140f30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JellyGems">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0a20; --bg-top: #2a1c62; --ink: #f4f2ff; --ink-soft: #d8d4f2; --muted: #a59fcb;
+  --panel: rgba(255, 255, 255, .07); --panel-press: rgba(255, 255, 255, .16); --line: rgba(255, 255, 255, .1);
+  --accent: #ff7eb6; --accent-deep: #ff4f8b; --accent-ink: #ffffff; --danger: #ff5a6e;
+  --sheet: #221a52; --sheet-2: #161038;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg) radial-gradient(120% 70% at 50% 0%, var(--bg-top) 0%, var(--bg) 70%) no-repeat;
+  color: var(--ink); overflow: hidden;
+  font: 16px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation; overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+
+/* --w (largura do tabuleiro) é calculada pelo app.js conforme o espaço real da tela */
+.app {
+  --w: min(calc(100vw - 20px), 360px);
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px);
+}
+.row { width: var(--w); max-width: 100%; display: flex; align-items: center; gap: 10px; }
+.top { justify-content: space-between; }
+.icon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--panel); display: grid; place-items: center; }
+.icon:active { background: var(--panel-press); }
+.icon svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.score { text-align: center; flex: 1; }
+.label { display: block; font-size: 11px; letter-spacing: .14em; color: var(--muted); font-weight: 600; }
+.score .value { display: block; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.next { width: 52px; height: 44px; flex: none; border-radius: 14px; background: var(--panel); position: relative; }
+.next canvas { width: 100%; height: 100%; display: block; }
+.stats { justify-content: space-between; font-size: 14px; color: var(--muted); }
+.stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.board {
+  width: var(--w); height: calc(var(--w) * 1.8); flex: none; border-radius: 16px;
+  background: rgba(6, 4, 20, .55); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .4);
+}
+.board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; -webkit-touch-callout: none; }
+
+.pad { justify-content: space-between; }
+.pad button {
+  flex: 1; height: 54px; border-radius: 16px; background: var(--panel); display: grid; place-items: center;
+}
+.pad button:active, .pad button.on { background: var(--panel-press); }
+.pad svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.overlay {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(8, 6, 22, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.sheet {
+  width: 100%; max-width: 380px; max-height: 100%; overflow-y: auto; overflow-x: hidden; text-align: center; padding: 26px 20px 20px;
+  border-radius: 24px; background: linear-gradient(180deg, var(--sheet), var(--sheet-2));
+  box-shadow: inset 0 0 0 1px var(--line), 0 20px 60px rgba(0, 0, 0, .5);
+}
+.sheet .logo { width: 76px; height: 76px; border-radius: 20px; display: block; margin: 0 auto 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }
+.sheet h1 { margin: 0 0 4px; font-size: 34px; font-size: clamp(26px, 10vw, 36px); white-space: nowrap; }
+.sheet h2 { margin: 0 0 6px; font-size: 26px; }
+.sheet .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.primary { background: linear-gradient(180deg, var(--accent), var(--accent-deep)); color: var(--accent-ink); font-weight: 800; padding: 14px; border-radius: 16px; font-size: 17px; }
+.ghost { background: var(--panel); border-radius: 16px; padding: 12px; font-weight: 600; }
+.primary:active, .ghost:active { filter: brightness(.9); }
+.record { margin-top: 14px; background: var(--panel); border-radius: 14px; padding: 8px; }
+.record small { display: block; color: var(--muted); font-size: 12px; }
+.record b { font-variant-numeric: tabular-nums; }
+.howto { margin-top: 14px; text-align: left; font-size: 14px; color: var(--ink-soft); background: var(--panel); border-radius: 14px; padding: 10px 14px; }
+.howto summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.howto ul { margin: 8px 0 2px; padding-left: 18px; }
+.howto li { margin: 5px 0; }
+.toggle { margin-top: 12px; color: var(--muted); font-size: 14px; padding: 6px 10px; border-radius: 10px; }
+.big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="row top">
+    <button class="icon" id="btnMenu" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="score"><span class="label">PONTOS</span><span class="value" id="score">0</span></div>
+    <div class="next" aria-label="Próxima peça"><canvas id="next"></canvas></div>
+  </header>
+
+  <div class="row stats">
+    <span>Nível <b id="level">1</b></span>
+    <span>Linhas <b id="lines">0</b></span>
+    <span>Recorde <b id="best">0</b></span>
+  </div>
+
+  <div class="board"><canvas id="board" aria-label="Tabuleiro"></canvas></div>
+
+  <div class="row pad">
+    <button id="btnLeft" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="btnRotate" aria-label="Girar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+    <button id="btnRight" aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="btnDrop" aria-label="Soltar"><svg viewBox="0 0 24 24"><path d="M12 4v13M6 11l6 6 6-6M5 20h14"/></svg></button>
+  </div>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="sheet">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>JellyGems</h1>
+    <p class="sub">Gelatinas que caem, amassam e se encaixam</p>
+    <div class="stack">
+      <button class="primary" id="btnResume" hidden>Continuar</button>
+      <button class="primary" id="btnNew">Jogar</button>
+    </div>
+    <div class="record"><small>Recorde</small><b id="recBest">0</b></div>
+    <details class="howto">
+      <summary>Como jogar</summary>
+      <ul>
+        <li><b>Arraste</b> no tabuleiro para os lados para mover a peça, ou use as setas.</li>
+        <li><b>Toque</b> no tabuleiro (ou no botão de girar) para girar.</li>
+        <li><b>Deslize para baixo</b> (ou o botão de soltar) para ela cair rápido.</li>
+        <li>Quando a peça encosta em algo, a física assume: ela amassa, tomba e se ajeita.</li>
+        <li>Quando uma faixa horizontal fica cheia, os blocos dela estouram. Várias de uma vez valem mais.</li>
+        <li>Se a pilha chegar no topo, acabou.</li>
+      </ul>
+    </details>
+    <button class="toggle" id="btnSound"></button>
+  </div>
+</div>
+
+<div class="overlay" id="over" hidden>
+  <div class="sheet">
+    <h2>Fim de jogo!</h2>
+    <p class="sub">Sua pontuação</p>
+    <div class="big" id="overScore">0</div>
+    <div class="record-new" id="overRecord"></div>
+    <div class="stack">
+      <button class="primary" id="btnAgain">Jogar de novo</button>
+      <button class="ghost" id="btnOverMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script src="jelly-core.js"></script>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
