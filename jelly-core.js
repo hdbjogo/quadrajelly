@@ -22,25 +22,26 @@
     stiffness: 0.16,    // quão rápido a gelatina volta ao formato (por passo)
     activeStiffness: 0.3,
     iterations: 3,
-    friction: 0.12,     // baixo: a gelatina escorrega bastante
-    floorFriction: 0.22,
+    friction: 0.05,     // bem baixo: a gelatina escorrega muito
+    floorFriction: 0.05,
     maxStep: 0.3,       // velocidade máxima por passo (evita atravessar)
     fall: 1.7,          // queda da peça controlada (blocos/s), sobe com o nível
     drop: 15,
     fullRow: 0.93,      // fração da faixa coberta para a linha estourar
     // depois de pousar, a peça se esforça cada vez mais para se endireitar e encaixar no grid
-    alignDelay: 0.8,    // s parada antes de começar (antes disso ela escorrega livre)
+    alignDelay: 1.1,    // s parada antes de começar (antes disso ela escorrega livre)
     alignRamp: 2.0,     // s para o esforço crescer uma unidade
     alignMaxEffort: 1.8,// esforço máximo (entalada, ela continua tentando com mais força)
     alignRot: 0.006,    // empurrão de giro por unidade de esforço (≈ 25°/s quando nada atrapalha)
     alignPos: 0.004,    // empurrão lateral por unidade de esforço (≈ 0,3 bloco/s)
     firmStiffness: 0.24, // fica um pouco mais firme conforme se acomoda
-    settledDamping: 0.95, // peça já pousada é mais viscosa: tombos e giros lentos, sem tranco
+    settledDamping: 0.985, // peça já pousada é mais viscosa (mas ainda desliza bastante), sem tranco
     restSpeed: 0.012,
-    settledWeight: 4,   // peça assentada é mais "pesada": cede menos a encostões
-    pushMax: 5,         // empurrão máximo de uma queda forte nas peças atingidas (blocos/s)
-    pushMinSpeed: 4,    // abaixo desta velocidade de queda não empurra
-    landKeep: 0.3,      // fração do embalo que sobra depois da pancada (a gelatina absorve o resto)   // só se ajeita quando está quase parada (blocos por passo)
+    settledWeight: 2.5,   // peça assentada é mais "pesada": cede menos a encostões
+    pushMax: 7,         // empurrão máximo de uma queda forte nas peças atingidas (blocos/s)
+    pushMinSpeed: 3,    // abaixo desta velocidade de queda não empurra
+    landKeep: 0.6,      // fração do embalo lateral que sobra depois da pancada
+    bounce: 0.42,       // quique: a peça sobe com esta fração da velocidade com que bateu
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -256,11 +257,13 @@
       this.active = null;
       b.landedAt = this.time;
       // queda forte empurra um pouco as peças atingidas (para o lado/baixo, nunca para cima)
+      const speed = this.dropping ? P.drop : this.fallSpeed();
+      // quica: a peça inteira sobe com parte da velocidade da pancada (a gelatina absorve o resto)
+      const up = speed * P.bounce * DT;
       for (let i = 0; i < b.n; i++) {
         b.prev[2 * i] = b.pos[2 * i] - (b.pos[2 * i] - b.prev[2 * i]) * P.landKeep;
-        b.prev[2 * i + 1] = b.pos[2 * i + 1] - (b.pos[2 * i + 1] - b.prev[2 * i + 1]) * P.landKeep;
+        b.prev[2 * i + 1] = b.pos[2 * i + 1] + up;
       }
-      const speed = this.dropping ? P.drop : this.fallSpeed();
       const k = clamp((speed - P.pushMinSpeed) / (P.drop - P.pushMinSpeed), 0, 1);
       if (k > 0) {
         for (const o of this.hit) {
@@ -273,7 +276,7 @@
           this.events.push({ type: "push", id: o.id });
         }
       }
-      this.events.push({ type: "land", id: b.id, speed: this.dropping ? P.drop : this.fallSpeed(), x: b.cx, y: b.aabb[3] });
+      this.events.push({ type: "land", id: b.id, speed, x: b.cx, y: b.aabb[3] });
       this.dropping = false;
       this.spawnAt = this.time + 0.45;
     }
