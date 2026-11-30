@@ -199,6 +199,38 @@
       this.checkAt = 0;
       this.targetX = COLS / 2; this.targetAngle = 0; this.dropping = false;
       this.touch = false;
+      // modo VS: linhas de lixo esperando para subir (pending) e total já mandado ao adversário (sent)
+      this.pending = 0; this.sent = 0;
+    }
+
+    // modo VS: o adversário mandou n linhas de lixo; sobem por baixo antes da próxima peça aparecer
+    receiveGarbage(n) {
+      if (this.over || !(n > 0)) return;
+      this.pending = Math.min(20, this.pending + n);
+      this.events.push({ type: "incoming", n });
+    }
+
+    // empurra tudo n blocos para cima e põe n linhas de lixo cinza embaixo, com um buraco na mesma coluna
+    raise(n) {
+      for (const b of this.bodies) {
+        for (let i = 0; i < b.n; i++) { b.pos[2 * i + 1] -= n; b.prev[2 * i + 1] -= n; }
+        b.cy -= n; if (b.lastCy !== undefined) b.lastCy -= n;
+        updateAabb(b);
+      }
+      const hole = Math.floor(Math.random() * COLS);  // sorteio à parte: não mexe na sequência de peças (igual para os dois)
+      for (let r = 0; r < n; r++) {
+        for (const [x0, x1] of [[0, hole], [hole + 1, COLS]]) {
+          if (x1 <= x0) continue;
+          const cells = [];
+          for (let x = x0; x < x1; x++) cells.push([x, 0]);
+          const g = makeBody("G", cells);
+          place(g, (x0 + x1) / 2, ROWS - 0.5 - r, 0);
+          g.landedAt = this.time - 5; g.contactAt = this.time; g.garbage = true;
+          this.bodies.unshift(g);
+        }
+      }
+      this.rowFull.fill(0);
+      this.events.push({ type: "raise", n, hole });
     }
 
     draw() {
@@ -212,6 +244,11 @@
     fallSpeed() { return P.fall + (this.level - 1) * 0.3; }
 
     spawn() {
+      if (this.pending > 0) {
+        const n = Math.min(4, this.pending);
+        this.pending -= n;
+        this.raise(n);
+      }
       const kind = this.next;
       this.next = this.draw();
       const b = makeBody(kind, SHAPES[kind]);
@@ -516,7 +553,12 @@
       const up = lv > this.level;
       this.level = lv;
       this.rowFull.fill(0);
-      this.events.push({ type: "clear", rows, cells: cleared, points: pts, levelUp: up });
+      // modo VS: 2 linhas mandam 1 de lixo, 3 mandam 2, 4 ou mais mandam todas; primeiro cancelam o lixo que está vindo
+      let attack = n < 2 ? 0 : n < 4 ? n - 1 : n;
+      const cancel = Math.min(this.pending, attack);
+      this.pending -= cancel; attack -= cancel;
+      this.sent += attack;
+      this.events.push({ type: "clear", rows, cells: cleared, points: pts, levelUp: up, attack, cancel });
     }
 
     checkTop() {

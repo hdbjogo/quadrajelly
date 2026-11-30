@@ -1,7 +1,7 @@
 // Offline: com internet busca sempre a versão nova (validando no servidor), assim os arquivos nunca ficam
 // misturados entre versões; sem internet usa a cópia guardada. Mude CACHE ao trocar a lista de arquivos.
-const CACHE = "quadrajelly-v9";
-const FILES = ["./", "index.html", "app.js", "jelly-core.js", "manifest.webmanifest",
+const CACHE = "quadrajelly-v10";
+const FILES = ["./", "index.html", "app.js", "jelly-core.js", "net.js", "manifest.webmanifest",
                "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

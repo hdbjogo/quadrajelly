@@ -49,7 +49,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
   height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px);
 }
-.row { width: var(--w); max-width: 100%; display: flex; align-items: center; gap: 10px; }
+.row { width: var(--rw, var(--w)); max-width: 100%; display: flex; align-items: center; gap: 10px; }
 .top { justify-content: space-between; }
 .icon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--panel); display: grid; place-items: center; }
 .icon:active { background: var(--panel-press); }
@@ -67,6 +67,16 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
   background: rgba(6, 4, 20, .55); box-shadow: var(--frame);
 }
 .board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; -webkit-touch-callout: none; }
+
+/* modo VS: tabuleiro do adversário em miniatura ao lado */
+.field { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
+.rival { width: calc(var(--w) * .34); flex: none; display: flex; flex-direction: column; gap: 6px; }
+.rival-name { font-size: 13px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rival-board { height: calc(var(--w) * .34 * 1.8); border-radius: 10px; background: rgba(6, 4, 20, .55); box-shadow: var(--frame); }
+.rival-board canvas { display: block; width: 100%; height: 100%; border-radius: 10px; }
+.rival-stat { text-align: center; background: var(--panel); border-radius: 10px; padding: 4px 2px; }
+.rival-stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.rival-stat .label { font-size: 10px; letter-spacing: .1em; }
 
 .pad { justify-content: space-between; }
 .pad button {
@@ -107,6 +117,25 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
+#dlg { z-index: 20; }
+.field-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 600; text-align: left; }
+.field-row input, .code-row input {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: var(--panel); border: 0; border-radius: 12px;
+  padding: 10px 12px; box-shadow: inset 0 0 0 1px var(--line); -webkit-user-select: text; user-select: text;
+}
+.players { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.player { display: flex; align-items: center; gap: 10px; background: var(--panel); border-radius: 14px; padding: 8px 8px 8px 14px; text-align: left; }
+.player span { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player button { padding: 9px 14px; font-size: 15px; }
+.player button:disabled { opacity: .5; }
+.searching { color: var(--muted); font-size: 14px; padding: 14px 8px; background: var(--panel); border-radius: 14px; }
+.searching::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: ping 1.2s ease-in-out infinite; vertical-align: 0; }
+@keyframes ping { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+.code-row { display: flex; gap: 8px; margin: 0 0 12px; }
+.code-row input { font-size: 22px; font-weight: 800; letter-spacing: .12em; text-align: center; font-variant-numeric: tabular-nums; }
+.code-row input::placeholder { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.code-row button { padding: 10px 18px; }
+.howto p { margin: 8px 0 0; }
 </style>
 </head>
 <body>
@@ -125,7 +154,15 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
     <span>Recorde <b id="best">0</b></span>
   </div>
 
-  <div class="board"><canvas id="board" aria-label="Tabuleiro"></canvas></div>
+  <div class="field">
+    <div class="board"><canvas id="board" aria-label="Tabuleiro"></canvas></div>
+    <aside class="rival" id="rival" hidden>
+      <div class="rival-name" id="rivalName"></div>
+      <div class="rival-board"><canvas id="rivalCanvas" aria-label="Tabuleiro do adversário"></canvas></div>
+      <div class="rival-stat"><span class="label">PONTOS</span><b id="rivalScore">0</b></div>
+      <div class="rival-stat"><span class="label">LINHAS</span><b id="rivalLines">0</b></div>
+    </aside>
+  </div>
 
   <div class="row pad">
     <button id="btnLeft" aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -143,6 +180,8 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
     <div class="stack">
       <button class="primary" id="btnResume" hidden>Continuar</button>
       <button class="primary" id="btnNew">Jogar</button>
+      <button class="ghost" id="btnVs">Modo VS · 2 jogadores</button>
+      <button class="ghost" id="btnGiveUp" hidden>Desistir da partida</button>
     </div>
     <div class="record"><small>Recorde</small><b id="recBest">0</b></div>
     <div class="look">
@@ -158,6 +197,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
         <li>Quando a peça encosta em algo, a física assume: ela amassa, tomba e balança, e com o tempo se esforça para se endireitar e encaixar no grid.</li>
         <li>Quando uma faixa horizontal fica cheia, os blocos dela estouram. Várias de uma vez valem mais.</li>
         <li>Se a pilha chegar no topo, acabou.</li>
+        <li><b>Modo VS:</b> combine um número com o outro jogador; os dois digitam o mesmo número de sala e tocam em Entrar (ou procuram quem está na mesma Wi-Fi). Cada um joga no seu tabuleiro, com as mesmas peças; fazer 2 linhas de uma vez manda 1 linha de lixo para o adversário, 3 mandam 2 e 4 mandam 4. O lixo sobe por baixo com um buraco: tape o buraco para limpar. Perde quem chegar no topo primeiro.</li>
       </ul>
     </details>
     <button class="toggle" id="btnSound"></button>
@@ -171,13 +211,35 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
     <div class="big" id="overScore">0</div>
     <div class="record-new" id="overRecord"></div>
     <div class="stack">
+      <button class="primary" id="btnRematch" hidden>Revanche</button>
       <button class="primary" id="btnAgain">Jogar de novo</button>
       <button class="ghost" id="btnOverMenu">Menu</button>
     </div>
   </div>
 </div>
 
+<div class="overlay" id="lobby" hidden>
+  <div class="sheet">
+    <h2>Modo VS</h2>
+    <p class="sub" id="lobbyStatus"></p>
+    <label class="field-row"><span>Seu nome</span><input id="vsName" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>
+    <div class="code-row"><input id="vsCode" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Número da sala" autocomplete="off" enterkeyhint="go"><button class="primary" id="btnCode">Entrar</button></div>
+    <div class="players" id="players" hidden></div>
+    <button class="toggle" id="btnWifi">📶 Ou procurar quem está na mesma Wi-Fi</button>
+    <div class="stack" style="margin-top:8px"><button class="ghost" id="btnLobbyBack">Voltar</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="dlg" hidden>
+  <div class="sheet">
+    <h2 id="dlgTitle"></h2>
+    <p class="sub" id="dlgSub"></p>
+    <div class="stack" id="dlgBtns"></div>
+  </div>
+</div>
+
 <script src="jelly-core.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
