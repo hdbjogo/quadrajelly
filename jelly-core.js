@@ -42,6 +42,9 @@
     pushMinSpeed: 3,    // abaixo desta velocidade de queda não empurra
     landKeep: 0.6,      // fração do embalo lateral que sobra depois da pancada
     bounce: 0.42,       // quique: a peça sobe com esta fração da velocidade com que bateu
+    landNormal: 0.6,    // contato só conta como pouso se empurrar a peça para cima (encostão de lado: ela desliza)
+    slipMargin: 0.4,    // peça que cai pega só na quina de outra (até isto de sobreposição): é empurrada de lado, para dentro do vão
+    gapBounce: 0.1,     // pousou espremida entre peças: quica só esta fração (desliza para dentro do vão)
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -259,7 +262,9 @@
       // queda forte empurra um pouco as peças atingidas (para o lado/baixo, nunca para cima)
       const speed = this.dropping ? P.drop : this.fallSpeed();
       // quica: a peça inteira sobe com parte da velocidade da pancada (a gelatina absorve o resto)
-      const up = speed * P.bounce * DT;
+      // veio deslizando encostada dos lados (num vão): quase não quica. Só as quinas tocando ao pousar não conta
+      const squeezed = (b.sideT || 0) >= 0.04;
+      const up = speed * P.bounce * (squeezed ? P.gapBounce : 1) * DT;
       for (let i = 0; i < b.n; i++) {
         b.prev[2 * i] = b.pos[2 * i] - (b.pos[2 * i] - b.prev[2 * i]) * P.landKeep;
         b.prev[2 * i + 1] = b.pos[2 * i + 1] + up;
@@ -328,7 +333,19 @@
           const px = ax + ex * u, py = ay + ey * u, d = (px - x) * (px - x) + (py - y) * (py - y);
           if (d < best) { best = d; bk = k; bt = u; cxp = px; cyp = py; }
         }
-        const dx = cxp - x, dy = cyp - y;
+        let dx = cxp - x, dy = cyp - y;
+        if (act && Math.abs(dy) > Math.abs(dx)) {
+          // quinas arredondadas: se der para sair de lado com pouco, sai de lado (escorrega para o vão em vez de pousar na quina)
+          let hd = Infinity, hk = 0, hu = 0;
+          for (let k = 0; k < m; k++) {
+            const a = poly[k], c = poly[(k + 1) % m];
+            const ax = pb[2 * a], ay = pb[2 * a + 1], ex = pb[2 * c] - ax, ey = pb[2 * c + 1] - ay;
+            if (Math.abs(ey) < 2 * Math.abs(ex) || (y - ay) * (y - ay - ey) > 0) continue;
+            const u = (y - ay) / ey, d = ax + ex * u - x;
+            if (Math.abs(d) < Math.abs(hd)) { hd = d; hk = k; hu = u; }
+          }
+          if (Math.abs(hd) < P.slipMargin) { dx = hd; dy = 0; bk = hk; bt = hu; }
+        }
         pa[2 * ia] += dx * wa; pa[2 * ia + 1] += dy * wa;
         const e0 = poly[bk], e1 = poly[(bk + 1) % m];
         const s = wb / ((1 - bt) * (1 - bt) + bt * bt);
@@ -340,7 +357,12 @@
         vx = (vx - vn * nx) * (1 - P.friction) + vn * nx;
         vy = (vy - vn * ny) * (1 - P.friction) + vn * ny;
         qa[2 * ia] = pa[2 * ia] - vx; qa[2 * ia + 1] = pa[2 * ia + 1] - vy;
-        if (act) { this.touch = true; this.hit.add(A === this.active ? B : A); }
+        if (act) {
+          // só pousa quando o contato a apoia por baixo; encostando de lado, continua descendo e desliza
+          const up = A === this.active ? -ny : ny;
+          if (up > P.landNormal) { this.touch = true; this.hit.add(A === this.active ? B : A); }
+          else this.active.sideAt = this.time;
+        }
         A.contactAt = B.contactAt = this.time;
       }
     }
@@ -400,7 +422,15 @@
           }
         }
       }
-      if (this.active && this.touch) this.land();
+      if (this.active) {
+        // espremida de lado sem conseguir descer (vão estreito demais): pousa assim mesmo
+        const a = this.active, want = (this.dropping ? P.drop : this.fallSpeed()) * dt;
+        const squeezed = a.sideAt === this.time;
+        a.sideT = squeezed ? (a.sideT || 0) + dt : this.time - (a.sideAt ?? -1) > 0.1 ? 0 : a.sideT;
+        a.stuck = squeezed && a.lastCy !== undefined && a.cy - a.lastCy < want * 0.25 ? (a.stuck || 0) + dt : 0;
+        a.lastCy = a.cy;
+        if (this.touch || a.stuck > 0.25) this.land();
+      }
       // encaixe gradual: peça pousada e parada vai girando/deslizando devagar até ficar reta e na coluna certa
       for (const b of bs) {
         if (b === this.active || b.landedAt < 0) continue;
