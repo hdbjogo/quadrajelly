@@ -1,4 +1,4 @@
-# JellyGems
+# QuadraJelly
 
 Jogo de peças de gelatina que caem, **amassam, tombam e se encaixam** com física de corpo mole de verdade. Web app (PWA): instala no celular pelo navegador (iPhone: Safari → Compartilhar → **Adicionar à Tela de Início**), abre em tela cheia e funciona offline.
 

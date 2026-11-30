@@ -1,4 +1,4 @@
-// JellyGems: desenho, controles, sons e menus. A física e as regras estão em jelly-core.js.
+// QuadraJelly: desenho, controles, sons e menus. A física e as regras estão em jelly-core.js.
 (() => {
   "use strict";
   const J = window.JellyCore, { COLS, ROWS, DT } = J;
