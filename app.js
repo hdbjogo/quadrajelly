@@ -42,6 +42,12 @@
     drawNext();
   }
 
+  // ---------- aparência ----------
+  // peças "lisas" (cor fosca, relevo suave) ou "gelatina" (brilho e carinha); fundo "ceu" ou "noite"
+  const look = Object.assign({ pieces: "liso", bg: "ceu" }, load("quadra-look", {}));
+  if (!["liso", "gelatina"].includes(look.pieces)) look.pieces = "liso";
+  if (!["ceu", "noite"].includes(look.bg)) look.bg = "ceu";
+
   // ---------- estado ----------
   let game = null, paused = true, best = load("jelly-best", 0), recordBeaten = false, shownScore = 0;
   let particles = [], texts = [], banner = null, shakeUntil = 0;
@@ -61,7 +67,42 @@
     c.closePath();
   }
 
+  // peça lisa: cor sólida e fosca, sombra suave embaixo e relevo nas bordas (luz de cima)
+  function drawMatte(c, b, u) {
+    const col = COLOR[b.kind];
+    c.save();
+    c.shadowColor = "rgba(20,30,60,.28)"; c.shadowBlur = u * .35; c.shadowOffsetY = u * .12;
+    bodyPath(c, b, u);
+    c.fillStyle = col;
+    c.fill();
+    c.restore();
+    c.save();
+    bodyPath(c, b, u);
+    c.clip();
+    const [, y0, , y1] = b.aabb;
+    const g = c.createLinearGradient(0, y0 * u, 0, y1 * u);
+    g.addColorStop(0, "rgba(255,255,255,.16)"); g.addColorStop(.5, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0,.10)");
+    c.fillStyle = g;
+    c.fill();
+    c.lineWidth = u * .16;
+    c.translate(u * .03, u * .05);
+    bodyPath(c, b, u);
+    c.strokeStyle = "rgba(0,0,0,.16)";
+    c.stroke();
+    c.translate(-u * .06, -u * .1);
+    bodyPath(c, b, u);
+    c.strokeStyle = "rgba(255,255,255,.28)";
+    c.stroke();
+    c.restore();
+    bodyPath(c, b, u);
+    c.lineWidth = u * .035;
+    c.strokeStyle = mix(col, "#000000", .22);
+    c.lineJoin = "round";
+    c.stroke();
+  }
+
   function drawBody(c, b, u, now, withFace = true) {
+    if (look.pieces === "liso") { drawMatte(c, b, u); return; }
     const col = COLOR[b.kind];
     const [x0, y0, x1, y1] = b.aabb;
     // corpo translúcido com degradê
@@ -172,9 +213,18 @@
   }
 
   function drawBoardBg(now) {
-    ctx.fillStyle = "rgba(255,255,255,.035)";
-    for (let x = 1; x < COLS; x++) ctx.fillRect(x * U - dpr * .5, 0, dpr, H);
-    for (let y = 1; y < ROWS; y++) ctx.fillRect(0, y * U - dpr * .5, W, dpr);
+    if (look.bg === "ceu") {
+      // céu claro com horizonte e chão
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, "#4d7cc2"); sky.addColorStop(.45, "#9db9dc"); sky.addColorStop(.62, "#dfe6ef");
+      sky.addColorStop(.63, "#e9ecf1"); sky.addColorStop(1, "#dcdfe5");
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#3b3f4d"; ctx.fillRect(0, H - U * .09, W, U * .09);
+    } else {
+      ctx.fillStyle = "rgba(255,255,255,.035)";
+      for (let x = 1; x < COLS; x++) ctx.fillRect(x * U - dpr * .5, 0, dpr, H);
+      for (let y = 1; y < ROWS; y++) ctx.fillRect(0, y * U - dpr * .5, W, dpr);
+    }
     // perigo: pilha perto do topo
     let top = ROWS;
     for (const b of game.bodies) if (b !== game.active && b.landedAt >= 0) top = Math.min(top, b.aabb[1]);
@@ -436,6 +486,20 @@
   })();
 
   // ---------- menus ----------
+  function applyLook() {
+    const root = document.documentElement;
+    if (look.bg === "ceu") root.dataset.theme = "ceu"; else delete root.dataset.theme;
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", look.bg === "ceu" ? "#5f8bc9" : "#140f30");
+    for (const el of document.querySelectorAll("#optPieces button")) el.setAttribute("aria-pressed", String(el.dataset.v === look.pieces));
+    for (const el of document.querySelectorAll("#optBg button")) el.setAttribute("aria-pressed", String(el.dataset.v === look.bg));
+    drawNext();
+  }
+  for (const [sel, key] of [["#optPieces", "pieces"], ["#optBg", "bg"]]) {
+    for (const el of document.querySelectorAll(`${sel} button`)) {
+      el.addEventListener("click", () => { look[key] = el.dataset.v; store("quadra-look", look); applyLook(); sfx.tick(); });
+    }
+  }
+
   function updateMenu() {
     $("#btnResume").hidden = !game || game.over;
     $("#btnNew").textContent = game && !game.over ? "Novo jogo" : "Jogar";
@@ -470,6 +534,7 @@
   // fundo do menu inicial: um jogo de demonstração parado
   game = new J.Game();
   game.over = true;
+  applyLook();
   addEventListener("resize", fit);
   addEventListener("orientationchange", () => setTimeout(fit, 300));
   if (window.visualViewport) visualViewport.addEventListener("resize", fit);

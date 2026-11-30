@@ -28,6 +28,13 @@
     fall: 1.7,          // queda da peça controlada (blocos/s), sobe com o nível
     drop: 15,
     fullRow: 0.93,      // fração da faixa coberta para a linha estourar
+    // depois de pousar, a peça se esforça cada vez mais para se endireitar e encaixar no grid
+    alignDelay: 0.3,    // s antes de começar
+    alignRamp: 2.5,     // s até a força máxima
+    alignPos: 0.45,     // força máxima puxando para as casas do grid
+    alignRot: 0.7,      // força máxima endireitando (múltiplos de 90°)
+    firmStiffness: 0.3, // fica mais firme conforme se acomoda
+    restSpeed: 0.03,    // só se ajeita quando está quase parada (blocos por passo)
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -112,7 +119,7 @@
   }
 
   // puxa cada ponto para o formato original, girado e posicionado como o corpo está agora
-  function shapeMatch(b, k, forcedAngle) {
+  function shapeMatch(b, k, forcedAngle, align = 0) {
     const p = b.pos, q = b.rest, n = b.n;
     let cx = 0, cy = 0;
     for (let i = 0; i < n; i++) { cx += p[2 * i]; cy += p[2 * i + 1]; }
@@ -126,13 +133,25 @@
       }
       a = Math.atan2(ss, sc);
     }
+    b.angle = a;
+    let gx = cx, gy = cy;
+    if (align > 0) {
+      // endireita: puxa o ângulo para o múltiplo de 90° mais próximo
+      const snap = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+      a += (snap - a) * align * P.alignRot;
+      // encaixa: puxa o centro de uma casa para o centro da casa do grid mais próxima
+      const cs = Math.cos(snap), sn = Math.sin(snap), ref = b.cellPts[0][4];
+      const rx = cx + cs * q[2 * ref] - sn * q[2 * ref + 1], ry = cy + sn * q[2 * ref] + cs * q[2 * ref + 1];
+      gx += (Math.round(rx - 0.5) + 0.5 - rx) * align * P.alignPos;
+      gy += (Math.round(ry - 0.5) + 0.5 - ry) * align * P.alignPos;
+    }
     const c = Math.cos(a), s = Math.sin(a);
     for (let i = 0; i < n; i++) {
       const qx = q[2 * i], qy = q[2 * i + 1];
-      p[2 * i] += (cx + c * qx - s * qy - p[2 * i]) * k;
-      p[2 * i + 1] += (cy + s * qx + c * qy - p[2 * i + 1]) * k;
+      p[2 * i] += (gx + c * qx - s * qy - p[2 * i]) * k;
+      p[2 * i + 1] += (gy + s * qx + c * qy - p[2 * i + 1]) * k;
     }
-    b.angle = a; b.cx = cx; b.cy = cy;
+    b.cx = cx; b.cy = cy;
   }
 
   function pointInBody(b, x, y) {
@@ -187,10 +206,12 @@
       const kind = this.next;
       this.next = this.draw();
       const b = makeBody(kind, SHAPES[kind]);
-      let minY = Infinity;
-      for (let i = 0; i < b.n; i++) minY = Math.min(minY, b.rest[2 * i + 1]);
-      const half = kind === "I" ? 2 : kind === "O" ? 1 : 1.5;
-      place(b, Math.round(COLS / 2 - half) + half, -minY + 0.05, 0);
+      let minY = Infinity, minX = Infinity, maxX = -Infinity;
+      for (let i = 0; i < b.n; i++) {
+        minY = Math.min(minY, b.rest[2 * i + 1]);
+        minX = Math.min(minX, b.rest[2 * i]); maxX = Math.max(maxX, b.rest[2 * i]);
+      }
+      place(b, Math.floor((COLS - (maxX - minX)) / 2) - minX, -minY + 0.05, 0);
       this.targetX = b.cx; this.targetAngle = 0; this.dropping = false;
       // sem espaço para a peça nova: fim de jogo
       for (const o of this.bodies) {
@@ -211,9 +232,11 @@
         const x = c * b.rest[2 * i] - s * b.rest[2 * i + 1];
         if (x < mn) mn = x; if (x > mx) mx = x;
       }
-      this.targetX = clamp(this.targetX, -mn + 0.02, COLS - mx - 0.02);
+      // a borda esquerda da peça sempre numa coluna inteira do grid
+      const left = clamp(Math.round(this.targetX + mn), 0, Math.round(COLS - (mx - mn)));
+      this.targetX = left - mn;
     }
-    move(dir) { if (this.active) { this.targetX = Math.round(this.targetX * 2 + dir * 2) / 2; this.clampTarget(); } }
+    move(dir) { if (this.active) { this.targetX += dir; this.clampTarget(); } }
     setTargetX(x) { if (this.active) { this.targetX = x; this.clampTarget(); } }
     rotate() {
       if (!this.active) return;
@@ -320,7 +343,10 @@
       for (let it = 0; it < P.iterations; it++) {
         for (const b of bs) {
           if (b === this.active) shapeMatch(b, P.activeStiffness, b.ctrlAngle);
-          else shapeMatch(b, P.stiffness);
+          else {
+            const w = b.settle || 0;
+            shapeMatch(b, P.stiffness + (P.firmStiffness - P.stiffness) * w, undefined, w);
+          }
           this.walls(b);
           updateAabb(b);
         }
@@ -335,6 +361,15 @@
         }
       }
       if (this.active && this.touch) this.land();
+      // quanto tempo cada peça está pousada e quase parada → força de encaixe (0..1)
+      for (const b of bs) {
+        if (b === this.active || b.landedAt < 0) continue;
+        const v = b.lastCx === undefined ? 0 : Math.hypot(b.cx - b.lastCx, b.cy - b.lastCy);
+        b.lastCx = b.cx; b.lastCy = b.cy;
+        const target = clamp((this.time - b.landedAt - P.alignDelay) / P.alignRamp, 0, 1);
+        if (v > P.restSpeed) b.settle = Math.max(0, (b.settle || 0) - dt * 2);   // caindo/escorregando: relaxa
+        else b.settle = Math.min(target, (b.settle || 0) + dt / P.alignRamp);
+      }
       if (this.time >= this.checkAt) { this.checkAt = this.time + 0.2; this.checkRows(); this.checkTop(); }
     }
 

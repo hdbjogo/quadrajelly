@@ -20,7 +20,18 @@
   --panel: rgba(255, 255, 255, .07); --panel-press: rgba(255, 255, 255, .16); --line: rgba(255, 255, 255, .1);
   --accent: #ff7eb6; --accent-deep: #ff4f8b; --accent-ink: #ffffff; --danger: #ff5a6e;
   --sheet: #221a52; --sheet-2: #161038;
+  --frame: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .4);
 }
+/* fundo céu: tela clara e colunas de vidro fosco dos lados do tabuleiro */
+:root[data-theme="ceu"] {
+  color-scheme: light;
+  --bg: #e3e9f1; --bg-top: #5f8bc9; --ink: #1c2540; --ink-soft: #33405f; --muted: #4f5d7c;
+  --panel: rgba(255, 255, 255, .5); --panel-press: rgba(255, 255, 255, .8); --line: rgba(30, 50, 90, .14);
+  --sheet: #ffffff; --sheet-2: #eef3f9;
+  --frame: -9px 0 0 rgba(255, 255, 255, .7), 9px 0 0 rgba(255, 255, 255, .7), -10px 0 0 rgba(40, 60, 100, .18),
+           10px 0 0 rgba(40, 60, 100, .18), 0 14px 34px rgba(30, 50, 90, .3);
+}
+:root[data-theme="ceu"] body { background: linear-gradient(180deg, var(--bg-top), #c7d6e9 45%, var(--bg)); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -53,7 +64,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .board {
   width: var(--w); height: calc(var(--w) * 1.8); flex: none; border-radius: 16px;
-  background: rgba(6, 4, 20, .55); box-shadow: inset 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, .4);
+  background: rgba(6, 4, 20, .55); box-shadow: var(--frame);
 }
 .board canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 16px; -webkit-touch-callout: none; }
 
@@ -89,6 +100,11 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .howto ul { margin: 8px 0 2px; padding-left: 18px; }
 .howto li { margin: 5px 0; }
 .toggle { margin-top: 12px; color: var(--muted); font-size: 14px; padding: 6px 10px; border-radius: 10px; }
+.look { margin-top: 14px; background: var(--panel); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; font-size: 14px; font-weight: 600; }
+.seg { display: flex; background: var(--panel); border-radius: 11px; padding: 3px; }
+.seg button { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .record-new { color: var(--accent); font-weight: 800; margin-bottom: 14px; }
 </style>
@@ -129,13 +145,17 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
       <button class="primary" id="btnNew">Jogar</button>
     </div>
     <div class="record"><small>Recorde</small><b id="recBest">0</b></div>
+    <div class="look">
+      <div class="look-row"><span>Peças</span><div class="seg" id="optPieces"><button data-v="liso">Lisas</button><button data-v="gelatina">Gelatina fofa</button></div></div>
+      <div class="look-row"><span>Fundo</span><div class="seg" id="optBg"><button data-v="ceu">Céu</button><button data-v="noite">Noite</button></div></div>
+    </div>
     <details class="howto">
       <summary>Como jogar</summary>
       <ul>
-        <li><b>Arraste</b> no tabuleiro para os lados para mover a peça, ou use as setas.</li>
+        <li><b>Arraste</b> no tabuleiro para os lados para mover a peça, ou use as setas. Ela desliza suave, mas sempre para numa coluna do grid.</li>
         <li><b>Toque</b> no tabuleiro (ou no botão de girar) para girar.</li>
         <li><b>Deslize para baixo</b> (ou o botão de soltar) para ela cair rápido.</li>
-        <li>Quando a peça encosta em algo, a física assume: ela amassa, tomba e se ajeita.</li>
+        <li>Quando a peça encosta em algo, a física assume: ela amassa, tomba e balança, e com o tempo se esforça para se endireitar e encaixar no grid.</li>
         <li>Quando uma faixa horizontal fica cheia, os blocos dela estouram. Várias de uma vez valem mais.</li>
         <li>Se a pilha chegar no topo, acabou.</li>
       </ul>

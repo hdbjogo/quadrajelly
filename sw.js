@@ -1,6 +1,6 @@
 // Offline: com internet busca sempre a versão nova (validando no servidor), assim os arquivos nunca ficam
 // misturados entre versões; sem internet usa a cópia guardada. Mude CACHE ao trocar a lista de arquivos.
-const CACHE = "quadrajelly-v2";
+const CACHE = "quadrajelly-v3";
 const FILES = ["./", "index.html", "app.js", "jelly-core.js", "manifest.webmanifest",
                "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
