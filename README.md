@@ -2,7 +2,7 @@
 
 Jogo de peças de gelatina que caem, **amassam, tombam e se encaixam** com física de corpo mole de verdade. Web app (PWA): instala no celular pelo navegador (iPhone: Safari → Compartilhar → **Adicionar à Tela de Início**), abre em tela cheia e funciona offline.
 
-**Jogar:** https://hdbjogo.github.io/jellygems/
+**Jogar:** https://hdbjogo.github.io/quadrajelly/
 
 - Você controla a peça enquanto ela cai: **arraste** para os lados, **toque** para girar, **deslize para baixo** para soltar (ou use os botões)
 - Quando a peça encosta em algo, a física assume: ela amassa, balança, tomba e se espreme nos vãos
