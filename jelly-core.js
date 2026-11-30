@@ -36,7 +36,11 @@
     alignPos: 0.004,    // empurrão lateral por unidade de esforço (≈ 0,3 bloco/s)
     firmStiffness: 0.24, // fica um pouco mais firme conforme se acomoda
     settledDamping: 0.95, // peça já pousada é mais viscosa: tombos e giros lentos, sem tranco
-    restSpeed: 0.012,   // só se ajeita quando está quase parada (blocos por passo)
+    restSpeed: 0.012,
+    settledWeight: 4,   // peça assentada é mais "pesada": cede menos a encostões
+    pushMax: 5,         // empurrão máximo de uma queda forte nas peças atingidas (blocos/s)
+    pushMinSpeed: 4,    // abaixo desta velocidade de queda não empurra
+    landKeep: 0.3,      // fração do embalo que sobra depois da pancada (a gelatina absorve o resto)   // só se ajeita quando está quase parada (blocos por passo)
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -251,6 +255,24 @@
       const b = this.active;
       this.active = null;
       b.landedAt = this.time;
+      // queda forte empurra um pouco as peças atingidas (para o lado/baixo, nunca para cima)
+      for (let i = 0; i < b.n; i++) {
+        b.prev[2 * i] = b.pos[2 * i] - (b.pos[2 * i] - b.prev[2 * i]) * P.landKeep;
+        b.prev[2 * i + 1] = b.pos[2 * i + 1] - (b.pos[2 * i + 1] - b.prev[2 * i + 1]) * P.landKeep;
+      }
+      const speed = this.dropping ? P.drop : this.fallSpeed();
+      const k = clamp((speed - P.pushMinSpeed) / (P.drop - P.pushMinSpeed), 0, 1);
+      if (k > 0) {
+        for (const o of this.hit) {
+          let dx = o.cx - b.cx, dy = Math.max(0, o.cy - b.cy);
+          const d = Math.hypot(dx, dy) || 1;
+          dx /= d; dy /= d;
+          const vx = dx * P.pushMax * k * DT, vy = dy * P.pushMax * k * DT;
+          for (let i = 0; i < o.n; i++) { o.prev[2 * i] -= vx; o.prev[2 * i + 1] -= vy; }
+          o.landedAt = this.time; o.settle = 0; o.still = 0; o.speed = 0;  // acorda (sem freio por um instante)
+          this.events.push({ type: "push", id: o.id });
+        }
+      }
       this.events.push({ type: "land", id: b.id, speed: this.dropping ? P.drop : this.fallSpeed(), x: b.cx, y: b.aabb[3] });
       this.dropping = false;
       this.spawnAt = this.time + 0.45;
@@ -277,11 +299,18 @@
       }
     }
 
+    invMass(b) {
+      if (b === this.active || b.landedAt < 0) return 1;
+      const resting = this.time - b.landedAt > 0.5 && (b.speed || 0) < P.restSpeed * 2;
+      return resting ? 1 / P.settledWeight : 1;
+    }
+
     // pontos do contorno de A que entraram em B saem pela aresta mais próxima de B (os dois cedem)
     collide(A, B) {
       const pa = A.pos, qa = A.prev, pb = B.pos, poly = B.boundary, m = poly.length;
       const x0 = B.aabb[0], y0 = B.aabb[1], x1 = B.aabb[2], y1 = B.aabb[3];
       const act = A === this.active || B === this.active;
+      const ma = this.invMass(A), mb = this.invMass(B), wa = ma / (ma + mb), wb = mb / (ma + mb);
       for (let t = 0; t < A.boundary.length; t++) {
         const ia = A.boundary[t];
         const x = pa[2 * ia], y = pa[2 * ia + 1];
@@ -297,9 +326,9 @@
           if (d < best) { best = d; bk = k; bt = u; cxp = px; cyp = py; }
         }
         const dx = cxp - x, dy = cyp - y;
-        pa[2 * ia] += dx * 0.5; pa[2 * ia + 1] += dy * 0.5;
+        pa[2 * ia] += dx * wa; pa[2 * ia + 1] += dy * wa;
         const e0 = poly[bk], e1 = poly[(bk + 1) % m];
-        const s = 0.5 / ((1 - bt) * (1 - bt) + bt * bt);
+        const s = wb / ((1 - bt) * (1 - bt) + bt * bt);
         pb[2 * e0] -= dx * (1 - bt) * s; pb[2 * e0 + 1] -= dy * (1 - bt) * s;
         pb[2 * e1] -= dx * bt * s; pb[2 * e1 + 1] -= dy * bt * s;
         const dl = Math.sqrt(dx * dx + dy * dy) || 1e-9, nx = dx / dl, ny = dy / dl;
@@ -308,7 +337,7 @@
         vx = (vx - vn * nx) * (1 - P.friction) + vn * nx;
         vy = (vy - vn * ny) * (1 - P.friction) + vn * ny;
         qa[2 * ia] = pa[2 * ia] - vx; qa[2 * ia + 1] = pa[2 * ia + 1] - vy;
-        if (act) this.touch = true;
+        if (act) { this.touch = true; this.hit.add(A === this.active ? B : A); }
         A.contactAt = B.contactAt = this.time;
       }
     }
@@ -346,6 +375,7 @@
         }
       }
       this.touch = false;
+      this.hit = new Set();
       const bs = this.bodies, nb = bs.length;
       for (let it = 0; it < P.iterations; it++) {
         for (const b of bs) {

@@ -315,6 +315,7 @@
         buzz(e.speed > 5 ? 18 : 8);
         if (e.speed > 5) shakeUntil = performance.now() + 140;
       } else if (e.type === "rotate") sfx.rotate();
+      else if (e.type === "push") { setMood(e.id, "oops", 900); sfx.squish(.35); }
       else if (e.type === "spawn") drawNext();
       else if (e.type === "clear") {
         const n = e.rows.length;
