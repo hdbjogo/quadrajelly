@@ -336,8 +336,10 @@
           const settled = b.landedAt >= 0 ? clamp((this.time - b.landedAt - 0.25) / 0.6, 0, 1) : 0;
           const damp = P.damping + (P.settledDamping - P.damping) * settled;
           for (let i = 0; i < b.n; i++) {
+            // a viscosidade freia giros e deslizes, mas nunca a descida: o que pode cair, cai
             const vx = clamp((p[2 * i] - q[2 * i]) * damp, -ms, ms);
-            const vy = clamp((p[2 * i + 1] - q[2 * i + 1]) * damp + g, -ms, ms);
+            const dy = p[2 * i + 1] - q[2 * i + 1];
+            const vy = clamp(dy * (dy > 0 ? P.damping : damp) + g, -ms, ms);
             q[2 * i] = p[2 * i]; q[2 * i + 1] = p[2 * i + 1];
             p[2 * i] += vx; p[2 * i + 1] += vy;
           }
@@ -437,6 +439,12 @@
         }
       }
       this.bodies = keep;
+      // tudo acima das linhas que sumiram "acorda": sem freio nem encaixe até cair e parar de novo
+      const top = Math.max(...rows) + 1.1;
+      for (const b of keep) {
+        if (b === this.active || b.aabb[1] > top) continue;
+        b.landedAt = this.time; b.settle = 0; b.still = 0; b.speed = 0;
+      }
       const n = rows.length;
       const pts = ([0, 100, 300, 500, 800][Math.min(n, 4)] + Math.max(0, n - 4) * 400) * this.level;
       this.score += pts;
