@@ -53,6 +53,7 @@
   const look = Object.assign({ pieces: "liso", bg: "noite" }, load("quadra-look", {}));
   if (!["liso", "gelatina"].includes(look.pieces)) look.pieces = "liso";
   if (!["ceu", "noite"].includes(look.bg)) look.bg = "noite";
+  if (![30, 60, 120].includes(look.fps)) look.fps = 60;
 
   // ---------- estado ----------
   let game = null, vs = null, paused = true, best = load("jelly-best", 0), recordBeaten = false, shownScore = 0;
@@ -366,8 +367,16 @@
   }
 
   // ---------- laço ----------
-  let last = performance.now(), acc = 0;
+  // Limite de quadros (30/60/120 por segundo): o navegador chama frame() na taxa da tela
+  // e só desenhamos quando chega a hora do próximo quadro. 120 só passa de 60 em telas de 120 Hz.
+  // A física roda em passos fixos (DT), então o jogo anda na mesma velocidade em qualquer opção.
+  let last = performance.now(), acc = 0, due = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    const step = 1000 / look.fps;
+    if (now < due - 1) return;
+    due += step;
+    if (due <= now) due = now + step;
     const dt = Math.min(.1, (now - last) / 1000);
     last = now;
     if (game && !paused && !game.over) {
@@ -388,7 +397,6 @@
       updateHud(dt);
       if (vs) { vsTick(now); drawRival(now, dt); }
     }
-    requestAnimationFrame(frame);
   }
 
   const hud = {};
@@ -531,12 +539,16 @@
     document.querySelector('meta[name="theme-color"]').setAttribute("content", look.bg === "ceu" ? "#5f8bc9" : "#140f30");
     for (const el of document.querySelectorAll("#optPieces button")) el.setAttribute("aria-pressed", String(el.dataset.v === look.pieces));
     for (const el of document.querySelectorAll("#optBg button")) el.setAttribute("aria-pressed", String(el.dataset.v === look.bg));
+    for (const el of document.querySelectorAll("#optFps button")) el.setAttribute("aria-pressed", String(+el.dataset.v === look.fps));
     drawNext();
   }
   for (const [sel, key] of [["#optPieces", "pieces"], ["#optBg", "bg"]]) {
     for (const el of document.querySelectorAll(`${sel} button`)) {
       el.addEventListener("click", () => { look[key] = el.dataset.v; store("quadra-look", look); applyLook(); sfx.tick(); });
     }
+  }
+  for (const el of document.querySelectorAll("#optFps button")) {
+    el.addEventListener("click", () => { look.fps = +el.dataset.v; store("quadra-look", look); applyLook(); sfx.tick(); });
   }
 
   function updateMenu() {

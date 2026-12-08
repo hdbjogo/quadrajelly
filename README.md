@@ -10,7 +10,7 @@ Jogo de peças de gelatina que caem, **amassam, tombam e se encaixam** com físi
 - Faixa horizontal 93% cheia → os blocos dela estouram; o que sobra das peças se parte e tudo que estiver em cima e puder descer, desce
 - Várias linhas de uma vez valem mais (100 / 300 / 500 / 800 × nível); a cada 8 linhas sobe o nível e as peças caem mais rápido
 - **Modo VS** (menu → *Modo VS · 2 jogadores*): os dois digitam o mesmo **número de sala** e tocam em Entrar (ou, opcionalmente, procuram quem está na mesma Wi-Fi); um aparece para o outro, toque em **Desafiar**, o outro aceita e começa a contagem. Os dois recebem as mesmas peças. Fazer 2 linhas de uma vez manda 1 linha de lixo para o adversário, 3 mandam 2 e 4 mandam 4 (e primeiro cancelam o lixo que estiver vindo para você). O lixo sobe por baixo, cinza e com um buraco: tape o buraco para limpar. Perde quem chegar no topo primeiro.
-- Aparência no menu: peças **lisas** (foscas, com relevo suave) ou **gelatina fofa** (brilhantes, com carinhas); fundo **noite** ou **céu**
+- Aparência no menu: peças **lisas** (foscas, com relevo suave) ou **gelatina fofa** (brilhantes, com carinhas); fundo **noite** ou **céu**; **quadros por segundo** 30, 60 (padrão) ou 120 (120 só faz diferença em telas de 120 Hz; 30 economiza bateria)
 - Gelatinas fofas com as cores das gemas e carinhas que piscam, olham para a peça que cai, se assustam no impacto, ficam felizes quando uma linha some e contrariadas quando estão espremidas
 - Sons sintetizados, vibração (Android), recorde salvo no aparelho
 
